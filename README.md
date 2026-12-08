@@ -1,53 +1,53 @@
-# OWASP-Juice-Shop-Open-Redirection
+# OWASP-Juice-Shop-SQL-Injection-Login-Bypass
+Proof of Concept &amp; Security Write-up: SQL Injection Authentication Bypass on OWASP Juice Shop (/rest/user/login) using Burp Suite Professional.
 
-Deskripsi: Open Redirection (Unvalidated Redirects and Forwards) adalah kerentanan keamanan web yang terjadi ketika aplikasi menerima masukan yang dikendalikan pengguna melalui parameter permintaan dan menggunakannya sebagai tujuan pengalihan URL tanpa validasi daftar izinkan (allowlist) atau verifikasi asal yang memadai. Pada OWASP Juice Shop, endpoint `/redirect?to=` mengalihkan permintaan ke URL eksternal yang ditentukan pada parameter kueri `to`, yang memungkinkan pengalihan ke domain luar apabila masukan tidak divalidasi secara ketat.
+Deskripsi: SQL Injection adalah kerentanan keamanan web yang terjadi ketika masukan yang dikendalikan pengguna disertakan ke dalam kueri basis data tanpa validasi atau parameterisasi yang memadai, sehingga memungkinkan manipulasi logika kueri atau pembacaan data basis data. Pada pengujian ini, pengujian manual menggunakan Burp Suite Professional dan peramban Firefox terhadap endpoint autentikasi [http://192.168.1.19:3000/rest/user/login](http://192.168.1.19:3000/rest/user/login) mengidentifikasi kerentanan SQL Injection pada parameter email menggunakan payload ' OR 1=1-- , yang memungkinkan bypass autentikasi dan masuk ke akun administrator (admin@juice-sh.op) tanpa password yang valid.
 
-OWASP-Juice-Shop-Open-Redirect
-Dokumentasi pengujian kerentanan Open Redirection pada endpoint `/redirect?to=` di OWASP Juice Shop (`http://172.17.0.1:3000`) di Kali Linux menggunakan peramban Firefox, Burp Suite Professional, dan `curl`.
+OWASP-Juice-Shop-SQLi-Login-Bypass
+Dokumentasi pengujian kerentanan SQL Injection (Authentication Bypass) pada target [http://192.168.1.19:3000](http://192.168.1.19:3000) (/#/login dan POST /rest/user/login) di Kali Linux menggunakan peramban Firefox dan Burp Suite Professional.
 
 Ringkasan Temuan
 
-- Jenis Kerentanan: Open Redirection / Unvalidated Redirects and Forwards (CWE-601)
-- Tingkat Keparahan Bug Ini: Low
-- Aplikasi Target: OWASP Juice Shop (`http://172.17.0.1:3000`)
-- Endpoint dan Parameter Terdampak: `GET /redirect?to=` (parameter kueri `to`)
-- Payload Bukti Konsep: `https://github.com/tuasikal?pwned=https://github.com/juice-shop/juice-shop`
-- Perilaku yang Diamati: Pengiriman parameter `to` berisi URL eksternal pada `GET /redirect?to=` menghasilkan respons HTTP `302 Found` dengan header `Location` mengarah ke URL tujuan yang dikendalikan pengguna, dan saat dibuka di peramban Firefox mengarahkan ke halaman tujuan tersebut.
+* Jenis Kerentanan: SQL Injection — Authentication Bypass (CWE-89)
+* Tingkat Keparahan Bug Ini: High
+* Aplikasi Target: [http://192.168.1.19:3000](http://192.168.1.19:3000) (tampilan antarmuka OWASP Juice Shop)
+* Rute dan Parameter Terdampak: Endpoint POST /rest/user/login (antarmuka /#/login) dengan titik injeksi teridentifikasi pada parameter JSON email
+* Perintah dan Payload Pengujian: {"email":"' OR 1=1-- ","password":"password123"} pada Burp Suite Repeater serta ' OR 1=1--  pada kolom input Email di halaman login
+* Perilaku yang Diamati: Permintaan awal dengan kredensial attacker@gmail.com dan 12345 mengembalikan 401 Unauthorized (Invalid email or password.), sedangkan pengiriman payload ' OR 1=1--  pada parameter email mengembalikan 200 OK beserta token JWT untuk akun admin@juice-sh.op ("bid": 1) dan meloloskan sesi login di antarmuka web.
 
 ## Tingkat Keparahan (Critical, High, Medium, Low)
 
-- Critical: Kerentanan yang memungkinkan kompromi sistem secara penuh atau dampak luas tanpa interaksi pengguna yang kompleks, seperti Remote Code Execution (RCE) langsung pada server atau akses data sensitif skala besar secara luas.
-- High: Kerentanan yang memberikan dampak besar terhadap kerahasiaan, integritas, atau ketersediaan data dan akun pengguna, seperti eksfiltrasi data sensitif, bypass autentikasi kritis, atau akses tidak sah berskala luas.
-- Medium: Kerentanan yang memberikan dampak moderat atau memerlukan interaksi maupun kondisi tertentu seperti XSS atau akses objek tidak sah terbatas yang dampaknya bergantung pada kontrol keamanan lain.
-- Low: Kerentanan dengan dampak kecil atau kelemahan seperti pengalihan URL terbuka mandiri (standalone open redirect) yang membutuhkan interaksi korban membuka tautan tanpa kebocoran token atau data sensitif secara langsung. Bug Open Redirection pada temuan ini berada pada tingkat Low.
+* Critical: Kerentanan yang memungkinkan kompromi sistem secara penuh atau dampak luas tanpa interaksi pengguna yang kompleks, seperti Remote Code Execution (RCE) langsung pada server atau akses data sensitif skala besar secara luas.
+* High: Kerentanan yang memberikan dampak besar terhadap kerahasiaan, integritas, atau ketersediaan data dan akun pengguna, seperti eksfiltrasi data sensitif, bypass autentikasi kritis, atau akses tidak sah berskala luas. Bug SQL Injection pada temuan ini berada pada tingkat High.
+* Medium: Kerentanan yang memberikan dampak moderat atau memerlukan kondisi maupun batasan tertentu, seperti paparan informasi terbatas, kelemahan kontrol akses tingkat menengah, atau celah yang dampaknya bergantung pada kontrol keamanan lain.
+* Low: Kerentanan dengan dampak kecil atau bersifat informasional maupun kelemahan minor yang sulit dimanfaatkan secara mandiri tanpa kerentanan pendukung lain.
 
-Kesimpulan Tingkat Keparahan Temuan: Bug Open Redirection pada endpoint `/redirect?to=` diklasifikasikan sebagai Low karena bersifat pengalihan URL eksternal mandiri yang membutuhkan interaksi pengguna untuk membuka tautan dan tidak secara langsung mengekspos token sesi maupun data sensitif pengguna.
+Kesimpulan Tingkat Keparahan Temuan: Bug SQL Injection pada temuan ini diklasifikasikan sebagai High karena injeksi SQL yang terkonfirmasi pada parameter email saat autentikasi memungkinkan penyerang melewati verifikasi kredensial dan memperoleh sesi akun admin@juice-sh.op tanpa mengetahui password aslinya.
 
 ## Catatan Teknis dan Rekognisi
 
-- Perilaku Pengalihan HTTP 302: Permintaan `GET /redirect?to=https://github.com/tuasikal?pwned=https://github.com/juice-shop/juice-shop` pada Burp Suite Repeater maupun `curl -I` mengembalikan status `HTTP/1.1 302 Found` dengan header `Location` yang memuat nilai parameter `to` beserta header respons seperti `Access-Control-Allow-Origin: *` dan `X-Recruiting: /#/jobs`.
-- Pengamatan Burp Suite Pro: Tab Proxy dan Repeater merekam lalu lintas HTTP terhadap `172.17.0.1:3000` dengan cookie preferensi seperti `language`, `welcomebanner_status`, dan `cookieconsent_status`.
-- Verifikasi di Peramban Firefox: Membuka tautan pengalihan pada peramban Firefox menyelesaikan pengalihan menuju halaman tujuan di `github.com`.
+* Titik Injeksi dan Teknik: Parameter email pada body JSON POST /rest/user/login menerima karakter kutip tunggal (') dan klausa logika OR 1=1 yang diikuti komentar SQL --  (dengan spasi) sehingga kondisi autentikasi bernilai benar.
+* Pengamatan Burp Suite Pro: Proxy Intercept dan Repeater mencatat permintaan POST /rest/user/login ke 192.168.1.19:3000; baseline menghasilkan 401 Unauthorized (Invalid email or password.), sedangkan payload ' OR 1=1--  menghasilkan 200 OK dengan Content-Length: 784 dan objek authentication milik admin@juice-sh.op.
+* Validasi Antarmuka Pengguna: Pengujian langsung pada form login di /#/login menggunakan ' OR 1=1--  mengalihkan pengguna ke halaman utama (/#/search) dengan status akun aktif sebagai admin@juice-sh.op.
 
 ## Dampak
 
-- Risiko Phishing dan Rekayasa Sosial: Penyerang dapat menyamarkan tautan menuju situs eksternal atau halaman tiruan dengan memanfaatkan kepercayaan pengguna terhadap domain asal aplikasi.
-- Pemanfaatan dalam Rantai Serangan: Tautan pengalihan terbuka dapat digabungkan dengan skema serangan berbasis tautan lainnya untuk meningkatkan tingkat keberhasilan mengarahkan korban ke lokasi yang dikendalikan penyerang.
+* Pembajakan / Bypass Autentikasi Akun: Penyerang dapat masuk ke akun pengguna maupun administrator tanpa password yang valid melalui manipulasi logika kueri SQL.
+* Eskalasi Akses Fitur Aplikasi: Sesi yang berhasil diperoleh (admin@juice-sh.op) berpotensi digunakan untuk mengakses fitur atau endpoint yang ditujukan bagi pengguna terautentikasi maupun administrator.
 
 ## Log Bukti
 
-- Screenshot_2026-12-01_05_52_25.png: Tampilan antarmuka OWASP Juice Shop pada `http://172.17.0.1:3000` di peramban Firefox.
-- Screenshot_2026-12-01_05_52_30.png: Tab Proxy Intercept pada Burp Suite Professional yang menangkap permintaan `GET / HTTP/1.1` ke `172.17.0.1:3000`.
-- Screenshot_2026-12-01_05_52_30(1).png: Tampilan lanjutan tab Proxy Intercept pada Burp Suite Professional untuk permintaan `GET / HTTP/1.1` ke `172.17.0.1:3000`.
-- Screenshot_2026-12-01_05_53_03.png: Tab Repeater pada Burp Suite Professional yang menampilkan permintaan dasar `GET / HTTP/1.1` dan respons `HTTP/1.1 200 OK`.
-- Screenshot_2026-12-01_05_53_36.png: Tab Repeater pada Burp Suite Professional untuk `GET /redirect?to=https://github.com/tuasikal?pwned=https://github.com/juice-shop/juice-shop` yang mengembalikan `HTTP/1.1 302 Found` beserta header `Location`.
-- Screenshot_2026-12-01_05_53_50.png: Output terminal Kali Linux menggunakan `curl -I` terhadap `http://172.17.0.1:3000/redirect?to=https://github.com/tuasikal?pwned=https://github.com/juice-shop/juice-shop` yang menampilkan status `302 Found` dan header `Location`.
-- Screenshot_2026-12-01_05_54_02.png: Tampilan peramban Firefox setelah pengalihan terbuka mengarah ke halaman `github.com/tuasikal?pwned=https://github.com/juice-shop/juice-shop`.
+* Screenshot_2026-12-05_16_29_11.png: Tampilan halaman login OWASP Juice Shop di peramban Firefox pada URL [http://192.168.1.19:3000/#/login](http://192.168.1.19:3000/#/login) dengan input awal attacker@gmail.com.
+* Screenshot_2026-12-05_16_29_24.png: Tab Proxy Intercept pada Burp Suite Professional yang menangkap permintaan POST /rest/user/login terhadap 192.168.1.19:3000.
+* Screenshot_2026-12-05_16_29_42.png: Tab Repeater pada Burp Suite Professional untuk POST /rest/user/login dengan kredensial awal yang mengembalikan respons 401 Unauthorized (Invalid email or password.).
+* Screenshot_2026-12-05_16_29_53.png: Tab Repeater pada Burp Suite Professional setelah parameter email diubah menjadi ' OR 1=1-- , mengembalikan respons 200 OK berisi token JWT dan "umail": "admin@juice-sh.op".
+* Screenshot_2026-12-05_16_30_21.png: Tampilan form login di peramban Firefox pada [http://192.168.1.19:3000/#/login](http://192.168.1.19:3000/#/login) dengan payload ' OR 1=1--  pada kolom Email.
+* Screenshot_2026-12-05_16_30_28.png: Tampilan antarmuka OWASP Juice Shop setelah proses masuk berhasil, menunjukkan akun aktif admin@juice-sh.op pada menu Account.
 
 ## Referensi
 
-- Status CVE: Tidak Berlaku (Tidak ada ID CVE yang ditetapkan karena OWASP Juice Shop adalah aplikasi pelatihan yang sengaja dibuat rentan, sehingga temuan dipetakan ke klasifikasi kerentanan standar dibandingkan CVE perangkat lunak tertentu)
-- CWE-601: URL Redirection to Untrusted Site ('Open Redirect') (https://cwe.mitre.org/data/definitions/601.html)
-- OWASP Unvalidated Redirects and Forwards Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html)
-- OWASP Testing Guide: Testing for Client-side URL Redirect (https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/11-Client-side_Testing/04-Testing_for_Client-side_URL_Redirect)
-- Dokumentasi OWASP Juice Shop (https://pwning.owasp-juice.shop/)
+* Status CVE: Tidak Berlaku (Tidak ada ID CVE yang ditetapkan karena pengujian dilakukan pada lingkungan laboratorium/pelatihan, sehingga temuan dipetakan ke klasifikasi kerentanan standar dibandingkan CVE perangkat lunak tertentu)
+* CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection') ([https://cwe.mitre.org/data/definitions/89.html](https://cwe.mitre.org/data/definitions/89.html))
+* OWASP Top 10:2021 - A03:2021 Injection ([https://owasp.org/Top10/A03_2021-Injection/](https://owasp.org/Top10/A03_2021-Injection/))
+* OWASP Testing Guide: Testing for SQL Injection ([https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05-Testing_for_SQL_Injection](https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05-Testing_for_SQL_Injection))
+* Dokumentasi OWASP Juice Shop ([https://pwning.owasp-juice.shop/](https://pwning.owasp-juice.shop/))
